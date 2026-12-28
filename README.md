@@ -2,6 +2,14 @@
 
 A personal macOS menu bar app for checking, inspecting, installing, and upgrading Homebrew formulae and casks. Brewer also supports uninstalling and pinning formulae, search, cleanup, and an operation history.
 
+## Install and update
+
+Download [Brewer.zip](https://github.com/m-tkg/brewapp/releases/latest/download/Brewer.zip), extract it, and move Brewer.app to /Applications. Choose **More → Check for Brewer Updates…** or use Settings to check GitHub Releases. Confirm the update to install and restart. Finish queued Homebrew operations first.
+
+## Release
+
+Push a stable tag such as `v1.0.1`. The Release workflow uses the numeric tag as the app version, signs with Developer ID, notarizes and staples the app, and publishes Brewer.zip. To retry a failed build, rerun the workflow on the same tag. Keep MARKETING_VERSION in project.yml in sync for local builds.
+
 ## Build
 
 Requires macOS 26+, Xcode 27+, and XcodeGen.

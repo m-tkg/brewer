@@ -26,6 +26,7 @@ public struct PackageFailure: Identifiable, Sendable {
 
 @MainActor @Observable
 public final class BrewerModel {
+    let appUpdater = BrewerUpdater()
     public let client: any BrewClient
     public private(set) var packages: [OutdatedPackage] = []
     public private(set) var installedPackages: [InstalledPackage] = []
@@ -413,8 +414,15 @@ public final class BrewerModel {
             .sorted { $0.startedAt > $1.startedAt }
     }
 
+    func checkForAppUpdates() {
+        Task {
+            await appUpdater.check { self.running == nil && self.waiting.isEmpty }
+            if !waiting.isEmpty { startWorkerIfNeeded() }
+        }
+    }
+
     private func startWorkerIfNeeded() {
-        guard worker == nil else { return }
+        guard !appUpdater.installing, worker == nil else { return }
         worker = Task { [weak self] in await self?.drainQueue() }
     }
 

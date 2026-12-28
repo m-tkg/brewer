@@ -52,7 +52,11 @@ struct MainWindow: View {
 
     private var settingsView: some View {
         Form {
-            Section("General") {
+            Section("Brewer") {
+                LabeledContent("Version", value: BrewerUpdater.version)
+                BrewerUpdateButton()
+            }
+            Section("Homebrew") {
                 Picker("Check for updates", selection: Binding(get: { model.checkInterval }, set: { model.setCheckInterval($0) })) {
                     Text("30 minutes").tag(TimeInterval(1_800)); Text("1 hour").tag(TimeInterval(3_600))
                     Text("3 hours").tag(TimeInterval(10_800)); Text("6 hours").tag(TimeInterval(21_600))
@@ -95,7 +99,7 @@ struct MainWindow: View {
     private var uninstallTitle: String { "Uninstall \(uninstallTarget?.reference.name ?? "package")?" }
     private var uninstallMessage: String {
         guard let target = uninstallTarget else { return "This removes the package from Homebrew." }
-        return target.dependents.isEmpty ? "This removes the package from Homebrew." : "Other installed formulae depend on this package: \(target.dependents.joined(separator: ", ")). Homebrew may refuse the operation."
+        return target.dependents.isEmpty ? "This removes the package from Homebrew." : "Other installed packages depend on this package: \(target.dependents.joined(separator: ", ")). Homebrew may refuse the operation."
     }
 
     private var installedView: some View {
@@ -108,7 +112,8 @@ struct MainWindow: View {
                     ForEach(filteredInstalled) { item in
                         VStack(alignment: .leading, spacing: 3) {
                             HStack { Text(item.reference.name).fontWeight(.medium); if item.pinned { Text("Pinned").foregroundStyle(.orange) }; if item.outdated { Text("Outdated").foregroundStyle(.red) }; if !item.installedOnRequest { Text("Dependency").foregroundStyle(.secondary) } }
-                            Text("\(item.version) · \(item.description)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            dependencyCounts(item)
+                            Text("\(item.version) · \(item.summary)").font(.caption).foregroundStyle(.secondary).lineLimit(2)
                         }.tag(item.id)
                     }
                 }
@@ -118,20 +123,78 @@ struct MainWindow: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                     Text(item.reference.name).font(.title3.bold())
-                    Text(item.description).foregroundStyle(.secondary)
+                    Button("Back to summary", systemImage: "chevron.left") { selectedInstalledID = nil }
+                        .buttonStyle(.link)
+                    Text(item.summary).textSelection(.enabled)
                     if let url = URL(string: item.homepage), !item.homepage.isEmpty { Link(item.homepage, destination: url) }
                     Text("Version: \(item.version)"); Text("Tap: \(item.tap.isEmpty ? "—" : item.tap)")
-                    Text("Dependencies: \(item.dependencies.isEmpty ? "—" : item.dependencies.joined(separator: ", "))")
-                    Text("Required by: \(item.dependents.isEmpty ? "—" : item.dependents.joined(separator: ", "))")
+                    dependencyCounts(item)
+                    dependencyList("このパッケージに依存しているもの", names: item.dependents)
+                    dependencyList("このパッケージが依存しているもの", names: item.dependencies)
                     if let failure = model.failures[item.id] { PackageOperationFailureView(failure: failure.failure).id(failure.historyEntryID) }
                     HStack { Button("Uninstall", role: .destructive) { uninstallTarget = item }; if item.reference.kind == .formula { Button(item.pinned ? "Unpin" : "Pin") { model.setPinned(item, pinned: !item.pinned) } } }
                     }
                     .padding()
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                 }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            } else { ContentUnavailableView("Select a package", systemImage: "shippingbox").frame(maxWidth: .infinity, maxHeight: .infinity) }
+            } else {
+                installedSummary(filteredInstalled)
+            }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func dependencyCounts(_ item: InstalledPackage) -> some View {
+        HStack(spacing: 12) {
+            Text("依存数 \(item.dependencies.count)件")
+                .help("このパッケージが必要とするパッケージ数")
+            Text("被依存数 \(item.dependents.count)件")
+                .fontWeight(item.dependents.isEmpty ? .regular : .bold)
+                .foregroundStyle(item.dependents.isEmpty ? .secondary : .primary)
+                .help("このパッケージを必要とするインストール済みパッケージ数")
+        }
+        .font(.caption.monospacedDigit())
+    }
+
+    private func dependencyList(_ title: String, names: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text("\(title) (\(names.count))").font(.headline)
+            if names.isEmpty { Text("該当なし").foregroundStyle(.secondary) }
+            ForEach(names, id: \.self) { name in
+                Text("• \(name)").textSelection(.enabled)
+            }
+        }
+    }
+
+    private func installedSummary(_ packages: [InstalledPackage]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Installed summary (\(packages.count))").font(.title3.bold())
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    ForEach(packages) { item in
+                        Button {
+                            selectedInstalledID = item.id
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(item.reference.name).font(.headline)
+                                    dependencyCounts(item)
+                                    Text(item.summary).foregroundStyle(.secondary)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        Divider()
+                    }
+                }
+            }
+        }
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var filteredInstalled: [InstalledPackage] {

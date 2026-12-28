@@ -280,6 +280,8 @@ private struct TestFailure: Error { }
     let formula = try #require(packages.first { !$0.dependencies.isEmpty })
     #expect(formula.reference.kind == .formula)
     #expect(!formula.version.isEmpty)
+    #expect(formula.summary == "Sample formula")
+    #expect(packages.first { $0.reference.name == "alpha-cask" }?.summary == "Sample cask")
     #expect(formula.dependencies.contains("sample-lib"))
     #expect(!formula.pinned)
     let dependency = try #require(packages.first { $0.reference.name == formula.dependencies[0] })
@@ -1055,4 +1057,30 @@ private actor HistoryLoadGate {
         releaseWaiters.removeAll()
         pending.forEach { $0.resume() }
     }
+}
+
+@Test func installedCaskDependenciesPreserveKindsAndIgnoreSystemRequirements() throws {
+    let data = Data("""
+    {"formulae":[{"name":"tool","installed":[{}]}],"casks":[
+      {"token":"tool","full_token":"example/tap/tool"},
+      {"token":"editor","depends_on":{"formula":["tool","tool"],"cask":"example/tap/tool","macos":{}}},
+      {"token":"viewer","depends_on":{"cask":["tool"]}}
+    ]}
+    """.utf8)
+    let packages = try InstalledPackageParser.parse(data)
+    #expect(packages.first { $0.id == "cask:editor" }?.dependencies == ["tool", "example/tap/tool (Cask)"])
+    #expect(packages.first { $0.id == "formula:tool" }?.dependents == ["editor (Cask)"])
+    #expect(packages.first { $0.id == "cask:tool" }?.dependents == ["editor (Cask)", "viewer (Cask)"])
+}
+
+@Test func brewerChecksOnlyNewerReleasesWithMatchingArchive() throws {
+    let data = Data("""
+    {"tag_name":"v1.0.10","html_url":"https://github.com/m-tkg/brewapp/releases/tag/v1.0.10",
+     "assets":[{"name":"Brewer.zip","browser_download_url":"https://github.com/m-tkg/brewapp/releases/download/v1.0.10/Brewer.zip"}]}
+    """.utf8)
+    #expect(try BrewerUpdater.availableUpdate(data, current: "1.0.9")?.tagName == "v1.0.10")
+    #expect(try BrewerUpdater.availableUpdate(data, current: "1.0.10") == nil)
+    #expect(try BrewerUpdater.availableUpdate(data, current: "2.0") == nil)
+    let wrongRepo = Data(String(decoding: data, as: UTF8.self).replacingOccurrences(of: "brewapp", with: "other").utf8)
+    #expect(throws: URLError.self) { try BrewerUpdater.availableUpdate(wrongRepo, current: "1.0") }
 }

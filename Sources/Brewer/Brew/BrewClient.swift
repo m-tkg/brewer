@@ -85,6 +85,13 @@ public struct InstalledPackage: Identifiable, Hashable, Sendable {
     public var dependents: [String] = []
     public var id: String { reference.id }
 
+    public var summary: String {
+        let text = description.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty { return text }
+        if !dependents.isEmpty { return "Required by " + dependents.joined(separator: ", ") }
+        return "No description available from Homebrew."
+    }
+
     public init(reference: PackageReference, fullName: String? = nil, version: String, description: String, homepage: String,
                 tap: String, pinned: Bool, outdated: Bool, installedOnRequest: Bool, dependencies: [String],
                 dependents: [String] = []) {
@@ -101,45 +108,61 @@ public struct PackageSearchResult: Identifiable, Hashable, Sendable {
 }
 
 public enum InstalledPackageParser {
+    private static func caskDependencies(_ item: [String: Any]) -> [PackageReference] {
+        let requirements = item["depends_on"] as? [String: Any] ?? [:]
+        return [PackageReference.Kind.formula, .cask].flatMap { kind in
+            let value = requirements[kind.rawValue]
+            let names = value as? [String] ?? (value as? String).map { [$0] } ?? []
+            return Set(names).sorted().map { PackageReference(name: $0, kind: kind) }
+        }
+    }
+
+    private static func dependencyLabel(_ reference: PackageReference) -> String {
+        reference.kind == .cask ? "\(reference.name) (Cask)" : reference.name
+    }
+
     public static func parse(_ data: Data) throws -> [InstalledPackage] {
         let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] ?? [:]
         let formulae = root["formulae"] as? [[String: Any]] ?? []
         let casks = root["casks"] as? [[String: Any]] ?? []
         var result: [InstalledPackage] = []
-        var dependencyAliases: [String: [String]] = [:]
+        var dependencyAliases: [PackageReference: Set<String>] = [:]
         for item in formulae {
             let name = item["name"] as? String ?? item["full_name"] as? String ?? ""
             let installs = item["installed"] as? [[String: Any]] ?? []
             guard !name.isEmpty, let install = installs.last else { continue }
             let runtimeDependencies = install["runtime_dependencies"] as? [[String: Any]] ?? []
-            let deps = runtimeDependencies.compactMap { $0["name"] as? String ?? $0["full_name"] as? String }
+            var deps = Set<String>()
             for dep in runtimeDependencies {
-                for key in [dep["name"] as? String, dep["full_name"] as? String].compactMap({ $0 }) {
-                    dependencyAliases[key, default: []].append(name)
-                }
+                guard let key = dep["full_name"] as? String ?? dep["name"] as? String else { continue }
+                deps.insert(key)
+                dependencyAliases[.init(name: key, kind: .formula), default: []].insert(name)
             }
-            let versions = item["versions"] as? [String: Any] ?? [:]
             result.append(InstalledPackage(reference: .init(name: name, kind: .formula), fullName: item["full_name"] as? String, version: install["version"] as? String ?? "",
                 description: item["desc"] as? String ?? "", homepage: item["homepage"] as? String ?? "", tap: item["tap"] as? String ?? "",
                 pinned: item["pinned"] as? Bool ?? false, outdated: item["outdated"] as? Bool ?? false,
-                installedOnRequest: install["installed_on_request"] as? Bool ?? true, dependencies: deps))
-            _ = versions
+                installedOnRequest: install["installed_on_request"] as? Bool ?? true, dependencies: deps.sorted()))
         }
         for item in casks {
             let name = item["token"] as? String ?? ""
             guard !name.isEmpty else { continue }
-            result.append(InstalledPackage(reference: .init(name: name, kind: .cask), version: item["installed"] as? String ?? item["version"] as? String ?? "",
+            let reference = PackageReference(name: name, kind: .cask)
+            let deps = caskDependencies(item)
+            for dep in deps {
+                dependencyAliases[dep, default: []].insert(dependencyLabel(reference))
+            }
+            result.append(InstalledPackage(reference: reference, fullName: item["full_token"] as? String, version: item["installed"] as? String ?? item["version"] as? String ?? "",
                 description: item["desc"] as? String ?? "", homepage: item["homepage"] as? String ?? "", tap: item["tap"] as? String ?? "",
                 pinned: item["pinned"] as? Bool ?? false, outdated: item["outdated"] as? Bool ?? false,
-                installedOnRequest: true, dependencies: []))
+                installedOnRequest: true, dependencies: deps.map(dependencyLabel)))
         }
         return result.map { package in
             var copy = package
-            if package.reference.kind == .formula {
-                var aliases = Set([package.reference.name])
-                if let fullName = package.fullName { aliases.insert(fullName) }
-                copy.dependents = Set(aliases.flatMap { dependencyAliases[$0] ?? [] }).sorted()
+            var users = dependencyAliases[package.reference] ?? []
+            if let fullName = package.fullName {
+                users.formUnion(dependencyAliases[.init(name: fullName, kind: package.reference.kind)] ?? [])
             }
+            copy.dependents = users.sorted()
             return copy
         }.sorted { $0.reference.name.localizedStandardCompare($1.reference.name) == .orderedAscending }
     }
@@ -157,7 +180,7 @@ public enum InstalledPackageParser {
         if reference.kind == .cask {
             return InstalledPackage(reference: reference, fullName: item["full_token"] as? String, version: item["version"] as? String ?? "", description: item["desc"] as? String ?? "",
                 homepage: item["homepage"] as? String ?? "", tap: item["tap"] as? String ?? "", pinned: false, outdated: false,
-                installedOnRequest: true, dependencies: (item["depends_on"] as? [String: Any])?.keys.sorted() ?? [])
+                installedOnRequest: true, dependencies: caskDependencies(item).map(dependencyLabel))
         }
         let versions = item["versions"] as? [String: Any] ?? [:]
         let install = (item["installed"] as? [[String: Any]])?.last

@@ -140,6 +140,7 @@ struct MenuPopover: View {
                     openWindow(id: "main")
                     NSApp.activate()
                 }
+                BrewerUpdateButton()
                 Button("Quit Brewer") { NSApplication.shared.terminate(nil) }
             }
         }
