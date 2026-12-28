@@ -22,7 +22,7 @@ final class BrewerUpdater {
     nonisolated static func availableUpdate(_ data: Data, current: String) throws -> ReleaseInfo? {
         let release = try JSONDecoder().decode(ReleaseInfo.self, from: data)
         guard VersionComparator.isNewer(tag: release.tagName, than: current) else { return nil }
-        let expected = "https://github.com/m-tkg/brewapp/releases/download/\(release.tagName)/Brewer.zip"
+        let expected = "https://github.com/m-tkg/brewer/releases/download/\(release.tagName)/Brewer.zip"
         guard release.tagName.wholeMatch(of: /v[0-9]+\.[0-9]+\.[0-9]+/) != nil,
               let asset = release.assets.first(where: { $0.name == "Brewer.zip" && $0.browserDownloadUrl == expected })
         else { throw URLError(.badServerResponse) }
@@ -34,7 +34,7 @@ final class BrewerUpdater {
         status = "Checking Brewer…"
         defer { status = nil; installing = false }
         do {
-            let fetcher = GitHubReleaseFetcher(repoFullName: "m-tkg/brewapp", userAgent: "Brewer")
+            let fetcher = GitHubReleaseFetcher(repoFullName: "m-tkg/brewer", userAgent: "Brewer")
             let data = try await fetcher.fetchLatestReleaseData()
             guard let release = try Self.availableUpdate(data, current: Self.version) else {
                 show("Brewer is up to date", "Installed version: \(Self.version)")

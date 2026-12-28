@@ -1075,12 +1075,12 @@ private actor HistoryLoadGate {
 
 @Test func brewerChecksOnlyNewerReleasesWithMatchingArchive() throws {
     let data = Data("""
-    {"tag_name":"v1.0.10","html_url":"https://github.com/m-tkg/brewapp/releases/tag/v1.0.10",
-     "assets":[{"name":"Brewer.zip","browser_download_url":"https://github.com/m-tkg/brewapp/releases/download/v1.0.10/Brewer.zip"}]}
+    {"tag_name":"v1.0.10","html_url":"https://github.com/m-tkg/brewer/releases/tag/v1.0.10",
+     "assets":[{"name":"Brewer.zip","browser_download_url":"https://github.com/m-tkg/brewer/releases/download/v1.0.10/Brewer.zip"}]}
     """.utf8)
     #expect(try BrewerUpdater.availableUpdate(data, current: "1.0.9")?.tagName == "v1.0.10")
     #expect(try BrewerUpdater.availableUpdate(data, current: "1.0.10") == nil)
     #expect(try BrewerUpdater.availableUpdate(data, current: "2.0") == nil)
-    let wrongRepo = Data(String(decoding: data, as: UTF8.self).replacingOccurrences(of: "brewapp", with: "other").utf8)
+    let wrongRepo = Data(String(decoding: data, as: UTF8.self).replacingOccurrences(of: "brewer", with: "other").utf8)
     #expect(throws: URLError.self) { try BrewerUpdater.availableUpdate(wrongRepo, current: "1.0") }
 }

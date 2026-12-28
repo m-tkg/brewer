@@ -4,7 +4,7 @@ A personal macOS menu bar app for checking, inspecting, installing, and upgradin
 
 ## Install and update
 
-Download [Brewer.zip](https://github.com/m-tkg/brewapp/releases/latest/download/Brewer.zip), extract it, and move Brewer.app to /Applications. Choose **More → Check for Brewer Updates…** or use Settings to check GitHub Releases. Confirm the update to install and restart. Finish queued Homebrew operations first.
+Download [Brewer.zip](https://github.com/m-tkg/brewer/releases/latest/download/Brewer.zip), extract it, and move Brewer.app to /Applications. Choose **More → Check for Brewer Updates…** or use Settings to check GitHub Releases. Confirm the update to install and restart. Finish queued Homebrew operations first.
 
 ## Release
 
