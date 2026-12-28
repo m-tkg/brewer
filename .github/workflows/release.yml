@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   release:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -29,6 +29,8 @@ jobs:
           xcodebuild -scheme Brewer -configuration Release -destination 'generic/platform=macOS' \
             -derivedDataPath DerivedData MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" build
           cp -R DerivedData/Build/Products/Release/Brewer.app .
+          archs=$(lipo -archs Brewer.app/Contents/MacOS/Brewer)
+          [[ "$archs" == *arm64* && "$archs" == *x86_64* ]]
           test "$(plutil -extract CFBundleShortVersionString raw Brewer.app/Contents/Info.plist)" = "$VERSION"
 
       - name: Sign with Developer ID
